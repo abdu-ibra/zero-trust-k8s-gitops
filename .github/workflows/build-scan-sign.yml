@@ -6,11 +6,11 @@ on:
     paths:
       - 'app/**'
       - '.github/workflows/**'
-  workflow_dispatch: # Allows you to trigger the pipeline manually from the GitHub UI
+  workflow_dispatch:
 
 permissions:
-  id-token: write # CRITICAL: This allows GitHub Actions to request the OIDC JWT token
-  contents: read  # Allows the pipeline to checkout the repository code
+  id-token: write # CRITICAL: Allows GitHub to request OIDC tokens for AWS and Cosign
+  contents: read
 
 env:
   AWS_REGION: "us-east-1"
@@ -23,10 +23,15 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.3'
+
       - name: Configure AWS Credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          # TODO: We will replace YOUR_AWS_ACCOUNT_ID with your real 12-digit AWS Account ID once we run Terraform
+          # TODO: Replace YOUR_AWS_ACCOUNT_ID with your real 12-digit AWS Account ID once we run Terraform
           role-to-assume: arn:aws:iam::YOUR_AWS_ACCOUNT_ID:role/GitHubActionsECRPushRole
           aws-region: ${{ env.AWS_REGION }}
 
@@ -46,7 +51,23 @@ jobs:
         with:
           image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}'
           format: 'table'
-          exit-code: '1' # Fails the pipeline if CRITICAL/HIGH vulnerabilities are found
+          exit-code: '1'
           ignore-unfixed: true
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
+
+      - name: Push Docker Image to ECR
+        # This step only runs if Trivy passes (exit-code 0)
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker push $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      - name: Sign the published Docker image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          # The --yes flag bypasses the interactive confirmation for keyless signing
+          cosign sign --yes $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
