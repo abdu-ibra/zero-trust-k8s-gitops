@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: abdu-auth-api
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: abdu-auth-api
+  template:
+    metadata:
+      labels:
+        app: abdu-auth-api
+    spec:
+      containers:
+      - name: api
+        # Make sure this matches your exact GitHub username and repository
+        image: ghcr.io/abdu-ibra/zero-trust-k8s-gitops:latest 
+        ports:
+        - containerPort: 8000
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: abdu-auth-api-svc
+  namespace: default
+spec:
+  selector:
+    app: abdu-auth-api
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
