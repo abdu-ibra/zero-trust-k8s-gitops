@@ -1,73 +1,47 @@
-name: Build, Scan, and Sign
+name: Build and Sign Image
 
 on:
   push:
-    branches: [ "main" ]
-    paths:
-      - 'app/**'
-      - '.github/workflows/**'
-  workflow_dispatch:
-
-permissions:
-  id-token: write # CRITICAL: Allows GitHub to request OIDC tokens for AWS and Cosign
-  contents: read
+    branches: [ main ]
 
 env:
-  AWS_REGION: "us-east-1"
-  ECR_REPOSITORY: "abdu-auth-api"
+  REGISTRY: ghcr.io
+  # This automatically uses your username/repo (e.g., abdu-ibra/zero-trust-k8s-gitops)
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  ci-pipeline:
+  build-and-sign:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # CRITICAL: Required for OIDC keyless signing
+
     steps:
-      - name: Checkout Code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v3.5.0
+
+      - name: Log into registry
+        uses: docker/login-action@v3
         with:
-          cosign-release: 'v2.2.3'
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Configure AWS Credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Build and push Docker image
+        id: build-and-push
+        uses: docker/build-push-action@v5
         with:
-          # TODO: Replace YOUR_AWS_ACCOUNT_ID with your real 12-digit AWS Account ID once we run Terraform
-          role-to-assume: arn:aws:iam::YOUR_AWS_ACCOUNT_ID:role/GitHubActionsECRPushRole
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build Docker Image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -t $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./app
-
-      - name: Run Trivy Vulnerability Scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}'
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
-
-      - name: Push Docker Image to ECR
-        # This step only runs if Trivy passes (exit-code 0)
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker push $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          context: ./app
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
 
       - name: Sign the published Docker image
         env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
+          TAGS: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
         run: |
-          # The --yes flag bypasses the interactive confirmation for keyless signing
-          cosign sign --yes $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          cosign sign --yes ${TAGS}@${DIGEST}

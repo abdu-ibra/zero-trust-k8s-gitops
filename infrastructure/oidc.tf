@@ -22,10 +22,10 @@ resource "aws_iam_role" "github_actions_role" {
         }
         Condition = {
           StringLike = {
-            "token.actions.githubusercontent.com:sub": "repo:${var.github_repo_path}:*"
+            "token.actions.githubusercontent.com:sub" : "repo:${var.github_repo_path}:*"
           }
           StringEquals = {
-            "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+            "token.actions.githubusercontent.com:aud" : "sts.amazonaws.com"
           }
         }
       }
@@ -63,6 +63,6 @@ resource "aws_iam_role_policy" "github_actions_ecr_policy" {
 }
 
 output "github_actions_role_arn" {
-  value = aws_iam_role.github_actions_role.arn
+  value       = aws_iam_role.github_actions_role.arn
   description = "Copy this ARN to use in your GitHub Actions workflow"
 }

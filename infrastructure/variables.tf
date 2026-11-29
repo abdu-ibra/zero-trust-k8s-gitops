@@ -13,5 +13,5 @@ variable "cluster_name" {
 variable "github_repo_path" {
   description = "GitHub repository path for OIDC"
   type        = string
-  default     = "abdu-ibra/zero-trust-k8s-gitops" 
+  default     = "abdu-ibra/zero-trust-k8s-gitops"
 }
