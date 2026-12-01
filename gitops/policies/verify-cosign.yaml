@@ -5,6 +5,8 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
+  failurePolicy: Fail
+  validationActions: ["Deny"]
   matchConstraints:
     resourceRules:
       - apiGroups:   [""]
@@ -12,7 +14,7 @@ spec:
         operations:  ["CREATE", "UPDATE"]
         resources:   ["pods"]
   matchImageReferences:
-    - glob: "ghcr.io/abdu-ibra/*"
+    - glob: "*"
   attestors:
     - name: cosign
       cosign:
