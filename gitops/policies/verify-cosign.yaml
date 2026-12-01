@@ -1,24 +1,20 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1alpha1
+kind: ImageValidatingPolicy
 metadata:
-  name: verify-image-signature
+  name: verify-github-actions-signature
 spec:
-  validationFailureAction: Enforce
-  background: false
-  rules:
-    - name: check-image-cosign
-      match:
+  failureAction: Enforce
+  imageRules:
+    - match:
         any:
-          - resources:
-              kinds:
-                - Pod
+        - resources:
+            kinds:
+              - Pod
       verifyImages:
         - imageReferences:
-            - "*"
+          - "ghcr.io/abdu-ibra/*"
           attestors:
             - entries:
-                - keyless:
-                    subject: "https://github.com/abdu-ibra/zero-trust-k8s-gitops/.github/workflows/build-scan-sign.yml@*"
-                    issuer: "https://token.actions.githubusercontent.com"
-                    rekor:
-                      url: https://rekor.sigstore.dev
+              - keyless:
+                  issuer: "https://token.actions.githubusercontent.com"
+                  subject: "https://github.com/abdu-ibra/zero-trust-k8s-gitops/.github/workflows/*"
